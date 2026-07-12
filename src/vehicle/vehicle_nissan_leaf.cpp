@@ -6,7 +6,7 @@
 
 #define WH_PER_GID 80
 #define KM_PER_KWH 6.2f
-#define RESERVED_CAPACITY_KWH 0.8f
+#define RESERVED_CAPACITY_KWH 0.8f // no idea where this value came from...
 #define NOMINAL_PACK_VOLTAGE 360
 
 #define PRECON_AUTO_OFF_MS 30*60*1000
@@ -29,7 +29,8 @@ enum ModelVariant {
   MODEL_ZE0,    // 2011-2012
   MODEL_AZE0_0, // 2013-2014
   MODEL_AZE0_1, // 2015-2016
-  MODEL_AZE0_2  // 2016-2017
+  MODEL_AZE0_2, // 2016-2017
+  MODEL_ZE1,    // 2018-2024
 };
 
 VehicleNissanLeaf::VehicleNissanLeaf() : Vehicle("nl") {}
@@ -543,10 +544,16 @@ bool VehicleNissanLeaf::onPollResponse(Task *task, uint8_t **frames)
 {
   if (task == bmsEnergyTask)
   {
-    float newSoc = ((frames[4][5] << 16) | (frames[4][6] << 8) | frames[4][7]) / 10000.0f;
+    float newSoc = (modelVariant->getValue() >= MODEL_ZE1) ? 
+      ((frames[4][7] << 16) | (frames[5][1] << 8) | frames[5][2]) / 10000.0f :
+      ((frames[4][5] << 16) | (frames[4][6] << 8) | frames[4][7]) / 10000.0f;
+
     if (newSoc >= 0 && newSoc <= 100) soc->setValue(newSoc);
 
-    float batteryCapacityAh = ((frames[5][2] << 16) | (frames[5][3] << 8) | frames[5][4]) / 10000.0f;
+    float batteryCapacityAh = (modelVariant->getValue() >= MODEL_ZE1) ? 
+      ((frames[5][4] << 16) | (frames[5][5] << 8) | frames[5][6]) / 10000.0f :
+      ((frames[5][2] << 16) | (frames[5][3] << 8) | frames[5][4]) / 10000.0f;
+    
     batteryCapacity->setValue(batteryCapacityAh * NOMINAL_PACK_VOLTAGE / 1000.0f); // Convert Ah to kWh
 
     // Perform simple range calculation based on energy remaining.
