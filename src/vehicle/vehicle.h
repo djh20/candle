@@ -23,6 +23,12 @@ class Vehicle: protected TaskCallbacks
 
     virtual void runHomeTasks();
 
+    // Light show interface (implemented separately from the task system).
+    virtual bool supportsLightShow() { return false; }
+    virtual void lightShowUpdate(uint8_t outputs) {}
+    virtual void lightShowEnd() {}
+    virtual CanBus *getPrimaryBus() { return totalBuses > 0 ? buses[0] : nullptr; }
+
     IntMetric<1> *ignition;
 
     CanBus *buses[VEHICLE_MAX_BUSES];

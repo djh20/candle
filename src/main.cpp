@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include "config.h"
 #include "vehicle/vehicle_manager.h"
+#include "lightshow/lightshow_manager.h"
 #include "wireless/wireless_manager.h"
 #include "serial/serial_console.h"
 // #include "metric/metric_manager.h"
@@ -21,6 +22,7 @@ void setup()
 
   GlobalConfig.begin();
   GlobalVehicleManager.begin();
+  GlobalLightShowManager.begin();
   GlobalWirelessManager.begin();
 }
 
@@ -29,6 +31,16 @@ void loop()
   #ifdef SERIAL_CONSOLE_ENABLE
   GlobalSerialConsole.loop();
   #endif
-  GlobalVehicleManager.loop();
+
+  // Lightshow mode bypasses the normal vehicle CAN processing and task system.
+  if (GlobalLightShowManager.isModeEnabled())
+  {
+    GlobalLightShowManager.loop();
+  }
+  else
+  {
+    GlobalVehicleManager.loop();
+  }
+
   GlobalWirelessManager.loop();
 }

@@ -13,6 +13,9 @@ void WiFiManager::begin()
   WiFi.setHostname(GlobalConfig.hostname->getValue());
   WiFi.mode(WIFI_STA);
 
+  // Used for absolute lightshow scheduling across multiple vehicles.
+  configTime(0, 0, "pool.ntp.org", "time.google.com");
+
   WiFi.onEvent(onConnect, ARDUINO_EVENT_WIFI_STA_GOT_IP);
 
   GlobalWiFiWebServer.begin();
@@ -48,6 +51,9 @@ void WiFiManager::setEnabled(bool enabled)
 
 void WiFiManager::onConnect(WiFiEvent_t event, WiFiEventInfo_t info)
 {
+  // Restart SNTP when a network connection is established.
+  configTime(0, 0, "pool.ntp.org", "time.google.com");
+
   log_i(
     "Connected to %s (IP address: %s)", 
     WiFi.SSID().c_str(), 

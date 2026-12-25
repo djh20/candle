@@ -15,6 +15,10 @@ class VehicleNissanLeaf: public Vehicle
 
     virtual void runHomeTasks();
 
+    bool supportsLightShow() override { return true; }
+    void lightShowUpdate(uint8_t outputs) override;
+    void lightShowEnd() override;
+
     CanBus *mainBus;
 
     IntMetric<1> *modelVariant;
@@ -112,4 +116,11 @@ class VehicleNissanLeaf: public Vehicle
     bool lockButtonPressed = false;
     uint8_t lockButtonComboCounter = 0;
     uint32_t lastLockMillis = 0;
+
+    bool lightShowDiagActive = false;
+    uint32_t lightShowLastDiagMillis = 0;
+    bool lightShowHeadlightsOn = false;
+    bool lightShowParkingLightsOn = false;
+    bool lightShowWipersOn = false;
+    uint32_t lightShowLastWiperMillis = 0;
 };

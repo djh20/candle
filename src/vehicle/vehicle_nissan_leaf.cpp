@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include "can/can_bus.h"
 #include "metric/metric_manager.h"
+#include "../lightshow/lightshow_types.h"
 
 #define WH_PER_GID 80
 #define KM_PER_KWH 6.2f
@@ -13,6 +14,9 @@
 #define PRECON_WIPERS_DEFER_MS 5*60*1000
 #define PRECON_WIPERS_INTERVAL_MS 2*60*1000
 #define PRECON_KEYFOB_COMBO_TIMEOUT 1000
+
+#define LIGHTSHOW_DIAG_KEEPALIVE_MS 1000
+#define LIGHTSHOW_WIPER_INTERVAL_MS 1000
 
 #define ID_VCM_REQ 0x797
 #define ID_VCM_RES 0x79A
@@ -712,6 +716,67 @@ void VehicleNissanLeaf::endTrip()
   tripEfficiency->nullify();
   rangeAtLastCharge = 0;
   odometerAtLastCharge = 0;
+}
+
+void VehicleNissanLeaf::lightShowUpdate(uint8_t outputs)
+{
+  if (!mainBus) return;
+
+  uint32_t now = millis();
+
+  // Keep the BCM in diagnostic mode for the entire lightshow.
+  if (!lightShowDiagActive)
+  {
+    uint8_t diagStartReq[8] = {0x02, 0x10, 0xC0};
+    mainBus->sendFrame(ID_BCM_REQ, diagStartReq, sizeof(diagStartReq));
+    lightShowDiagActive = true;
+    lightShowLastDiagMillis = now;
+  }
+  else if (now - lightShowLastDiagMillis >= LIGHTSHOW_DIAG_KEEPALIVE_MS)
+  {
+    uint8_t testerPresentReq[8] = {0x02, 0x3E, 0x00};
+    mainBus->sendFrame(ID_BCM_REQ, testerPresentReq, sizeof(testerPresentReq));
+    lightShowLastDiagMillis = now;
+  }
+
+  bool headlightsOn = (outputs & LIGHTSHOW_OUTPUT_HEADLIGHTS) != 0;
+  if (headlightsOn != lightShowHeadlightsOn)
+  {
+    uint8_t headlightsReq[8] = {0x04, 0x30, 0x3B, 0x20, (uint8_t)(headlightsOn ? 0x01 : 0x00)};
+    mainBus->sendFrame(ID_BCM_REQ, headlightsReq, sizeof(headlightsReq));
+    lightShowHeadlightsOn = headlightsOn;
+  }
+
+  bool parkingLightsOn = (outputs & LIGHTSHOW_OUTPUT_PARKING_LIGHTS) != 0;
+  if (parkingLightsOn != lightShowParkingLightsOn)
+  {
+    uint8_t parkingLightsReq[8] = {0x04, 0x30, 0x3A, 0x20, (uint8_t)(parkingLightsOn ? 0x01 : 0x00)};
+    mainBus->sendFrame(ID_BCM_REQ, parkingLightsReq, sizeof(parkingLightsReq));
+    lightShowParkingLightsOn = parkingLightsOn;
+  }
+
+  // Wipers are controlled by overwriting the passive BCM message. Each
+  // command triggers a wipe, so resend periodically while the channel is on.
+  bool wipersOn = (outputs & LIGHTSHOW_OUTPUT_WIPERS) != 0;
+  if (wipersOn && (!lightShowWipersOn || now - lightShowLastWiperMillis >= LIGHTSHOW_WIPER_INTERVAL_MS))
+  {
+    uint8_t wipersReq[8] = {0x00, 0x03, 0x40};
+    mainBus->sendFrame(0x35D, wipersReq, sizeof(wipersReq));
+    lightShowLastWiperMillis = now;
+  }
+  lightShowWipersOn = wipersOn;
+}
+
+void VehicleNissanLeaf::lightShowEnd()
+{
+  if (!mainBus || !lightShowDiagActive) return;
+
+  lightShowUpdate(0);
+
+  uint8_t diagEndReq[8] = {0x02, 0x10, 0x81};
+  mainBus->sendFrame(ID_BCM_REQ, diagEndReq, sizeof(diagEndReq));
+  lightShowDiagActive = false;
+  lightShowLastDiagMillis = 0;
 }
 
 void VehicleNissanLeaf::testCycle()
