@@ -57,6 +57,9 @@ void LightShowManager::begin()
   mappedChannels[0] = {LIGHTSHOW_XLIGHTS_CHANNEL_HEADLIGHTS, LIGHTSHOW_OUTPUT_HEADLIGHTS, -1};
   mappedChannels[1] = {LIGHTSHOW_XLIGHTS_CHANNEL_PARKING_LIGHTS, LIGHTSHOW_OUTPUT_PARKING_LIGHTS, -1};
   mappedChannels[2] = {LIGHTSHOW_XLIGHTS_CHANNEL_WIPERS, LIGHTSHOW_OUTPUT_WIPERS, -1};
+  mappedChannels[3] = {LIGHTSHOW_XLIGHTS_CHANNEL_HIGH_BEAM, LIGHTSHOW_OUTPUT_HIGH_BEAM, -1};
+  mappedChannels[4] = {LIGHTSHOW_XLIGHTS_CHANNEL_RIGHT_INDICATOR, LIGHTSHOW_OUTPUT_RIGHT_INDICATOR, -1};
+  mappedChannels[5] = {LIGHTSHOW_XLIGHTS_CHANNEL_LEFT_INDICATOR, LIGHTSHOW_OUTPUT_LEFT_INDICATOR, -1};
 }
 
 bool LightShowManager::isSupported()
@@ -155,7 +158,15 @@ void LightShowManager::loop()
 
   // Keep the CAN controller drained while normal vehicle processing is paused.
   CanBus *bus = vehicle->getPrimaryBus();
-  if (bus) bus->readIncomingFrame();
+  if (bus)
+  {
+    for (uint8_t i = 0; i < 16; i++)
+    {
+      bus->readIncomingFrame();
+      if (!bus->receivedFrame) break;
+      vehicle->lightShowProcessFrame(bus->frame.can_id, bus->frame.data);
+    }
+  }
 
   uint32_t now = millis();
 
@@ -331,7 +342,7 @@ void LightShowManager::resetPendingUpload()
   pendingChannelIndex = 0;
   pendingFrameMask = 0;
 
-  for (uint8_t i = 0; i < 3; i++)
+  for (uint8_t i = 0; i < LIGHTSHOW_MAPPED_CHANNEL_COUNT; i++)
   {
     mappedChannels[i].dataIndex = -1;
   }
@@ -556,7 +567,7 @@ bool LightShowManager::parseUploadHeader()
 
   pendingExpectedFrameBytes = expectedDataSize;
 
-  for (uint8_t i = 0; i < 3; i++)
+  for (uint8_t i = 0; i < LIGHTSHOW_MAPPED_CHANNEL_COUNT; i++)
   {
     mappedChannels[i].dataIndex = -1;
   }
@@ -571,7 +582,7 @@ bool LightShowManager::parseUploadHeader()
       uint32_t rangeStart = readUInt24LE(&range[0]);
       uint32_t rangeLength = readUInt24LE(&range[3]);
 
-      for (uint8_t m = 0; m < 3; m++)
+      for (uint8_t m = 0; m < LIGHTSHOW_MAPPED_CHANNEL_COUNT; m++)
       {
         uint8_t xlightsChannel = mappedChannels[m].xlightsChannel;
         if (xlightsChannel == 0) continue;
@@ -595,7 +606,7 @@ bool LightShowManager::parseUploadHeader()
   }
   else
   {
-    for (uint8_t m = 0; m < 3; m++)
+    for (uint8_t m = 0; m < LIGHTSHOW_MAPPED_CHANNEL_COUNT; m++)
     {
       uint8_t xlightsChannel = mappedChannels[m].xlightsChannel;
       if (xlightsChannel == 0) continue;
@@ -633,7 +644,7 @@ void LightShowManager::handleFrameByte(uint8_t value)
     return;
   }
 
-  for (uint8_t m = 0; m < 3; m++)
+  for (uint8_t m = 0; m < LIGHTSHOW_MAPPED_CHANNEL_COUNT; m++)
   {
     if (mappedChannels[m].dataIndex >= 0 &&
         (uint32_t)mappedChannels[m].dataIndex == pendingChannelIndex &&

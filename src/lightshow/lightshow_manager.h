@@ -112,7 +112,7 @@ class LightShowManager
     uint32_t pendingChannelIndex = 0;
     uint8_t pendingFrameMask = 0;
 
-    MappedChannel mappedChannels[3] = {};
+    MappedChannel mappedChannels[LIGHTSHOW_MAPPED_CHANNEL_COUNT] = {};
 };
 
 extern LightShowManager GlobalLightShowManager;

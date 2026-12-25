@@ -26,6 +26,7 @@ class Vehicle: protected TaskCallbacks
     // Light show interface (implemented separately from the task system).
     virtual bool supportsLightShow() { return false; }
     virtual void lightShowUpdate(uint8_t outputs) {}
+    virtual void lightShowProcessFrame(uint32_t id, uint8_t *data) {}
     virtual void lightShowEnd() {}
     virtual CanBus *getPrimaryBus() { return totalBuses > 0 ? buses[0] : nullptr; }
 

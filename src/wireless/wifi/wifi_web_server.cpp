@@ -221,8 +221,11 @@ void WiFiWebServer::onLightShowStatusRequest(AsyncWebServerRequest *request)
 
   JsonObject outputsJson = doc["outputs"].to<JsonObject>();
   outputsJson["headlights"] = (outputs & LIGHTSHOW_OUTPUT_HEADLIGHTS) != 0;
+  outputsJson["highBeam"] = (outputs & LIGHTSHOW_OUTPUT_HIGH_BEAM) != 0;
   outputsJson["parkingLights"] = (outputs & LIGHTSHOW_OUTPUT_PARKING_LIGHTS) != 0;
   outputsJson["wipers"] = (outputs & LIGHTSHOW_OUTPUT_WIPERS) != 0;
+  outputsJson["rightIndicator"] = (outputs & LIGHTSHOW_OUTPUT_RIGHT_INDICATOR) != 0;
+  outputsJson["leftIndicator"] = (outputs & LIGHTSHOW_OUTPUT_LEFT_INDICATOR) != 0;
 
   serializeJson(doc, *response);
   request->send(response);

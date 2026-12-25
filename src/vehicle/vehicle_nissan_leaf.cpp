@@ -16,6 +16,7 @@
 #define PRECON_KEYFOB_COMBO_TIMEOUT 1000
 
 #define LIGHTSHOW_DIAG_KEEPALIVE_MS 1000
+#define LIGHTSHOW_DIAG_RETRY_MS 250
 #define LIGHTSHOW_WIPER_INTERVAL_MS 1000
 
 #define ID_VCM_REQ 0x797
@@ -724,27 +725,43 @@ void VehicleNissanLeaf::lightShowUpdate(uint8_t outputs)
 
   uint32_t now = millis();
 
-  // Keep the BCM in diagnostic mode for the entire lightshow.
+  // The car may still be off when lightshow mode is enabled (WiFi is normally
+  // only available with ignition off), so keep requesting the diagnostic
+  // session until the BCM responds, then keep it alive with TesterPresent.
   if (!lightShowDiagActive)
   {
-    uint8_t diagStartReq[8] = {0x02, 0x10, 0xC0};
-    mainBus->sendFrame(ID_BCM_REQ, diagStartReq, sizeof(diagStartReq));
-    lightShowDiagActive = true;
-    lightShowLastDiagMillis = now;
+    if (!lightShowDiagStartSent || now - lightShowLastDiagMillis >= LIGHTSHOW_DIAG_RETRY_MS)
+    {
+      uint8_t diagStartReq[8] = {0x02, 0x10, 0xC0};
+      mainBus->sendFrame(ID_BCM_REQ, diagStartReq, sizeof(diagStartReq));
+      lightShowDiagStartSent = true;
+      lightShowLastDiagMillis = now;
+    }
+    return;
   }
-  else if (now - lightShowLastDiagMillis >= LIGHTSHOW_DIAG_KEEPALIVE_MS)
+
+  if (now - lightShowLastDiagMillis >= LIGHTSHOW_DIAG_KEEPALIVE_MS)
   {
     uint8_t testerPresentReq[8] = {0x02, 0x3E, 0x00};
     mainBus->sendFrame(ID_BCM_REQ, testerPresentReq, sizeof(testerPresentReq));
     lightShowLastDiagMillis = now;
   }
 
-  bool headlightsOn = (outputs & LIGHTSHOW_OUTPUT_HEADLIGHTS) != 0;
-  if (headlightsOn != lightShowHeadlightsOn)
+  uint8_t headlightMode = 0;
+  if ((outputs & LIGHTSHOW_OUTPUT_HIGH_BEAM) != 0)
   {
-    uint8_t headlightsReq[8] = {0x04, 0x30, 0x3B, 0x20, (uint8_t)(headlightsOn ? 0x01 : 0x00)};
+    headlightMode = 0x02;
+  }
+  else if ((outputs & LIGHTSHOW_OUTPUT_HEADLIGHTS) != 0)
+  {
+    headlightMode = 0x01;
+  }
+
+  if (headlightMode != lightShowHeadlightMode)
+  {
+    uint8_t headlightsReq[8] = {0x04, 0x30, 0x3B, 0x20, headlightMode};
     mainBus->sendFrame(ID_BCM_REQ, headlightsReq, sizeof(headlightsReq));
-    lightShowHeadlightsOn = headlightsOn;
+    lightShowHeadlightMode = headlightMode;
   }
 
   bool parkingLightsOn = (outputs & LIGHTSHOW_OUTPUT_PARKING_LIGHTS) != 0;
@@ -753,6 +770,16 @@ void VehicleNissanLeaf::lightShowUpdate(uint8_t outputs)
     uint8_t parkingLightsReq[8] = {0x04, 0x30, 0x3A, 0x20, (uint8_t)(parkingLightsOn ? 0x01 : 0x00)};
     mainBus->sendFrame(ID_BCM_REQ, parkingLightsReq, sizeof(parkingLightsReq));
     lightShowParkingLightsOn = parkingLightsOn;
+  }
+
+  uint8_t indicatorMode = 0;
+  if ((outputs & LIGHTSHOW_OUTPUT_RIGHT_INDICATOR) != 0) indicatorMode |= 0x01;
+  if ((outputs & LIGHTSHOW_OUTPUT_LEFT_INDICATOR) != 0) indicatorMode |= 0x02;
+  if (indicatorMode != lightShowIndicatorMode)
+  {
+    uint8_t indicatorsReq[8] = {0x04, 0x30, 0x2F, 0x20, indicatorMode};
+    mainBus->sendFrame(ID_BCM_REQ, indicatorsReq, sizeof(indicatorsReq));
+    lightShowIndicatorMode = indicatorMode;
   }
 
   // Wipers are controlled by overwriting the passive BCM message. Each
@@ -767,6 +794,38 @@ void VehicleNissanLeaf::lightShowUpdate(uint8_t outputs)
   lightShowWipersOn = wipersOn;
 }
 
+void VehicleNissanLeaf::lightShowProcessFrame(uint32_t id, uint8_t *data)
+{
+  if (id == 0x60D) // BCM ignition status
+  {
+    bool carOn = ((data[1] >> 1) & 0x03) >= 2;
+    if (!lightShowIgnitionSeen || carOn != lightShowCarOn)
+    {
+      lightShowIgnitionSeen = true;
+      lightShowCarOn = carOn;
+
+      // An ignition cycle resets the BCM diagnostic session and outputs.
+      lightShowDiagActive = false;
+      lightShowDiagStartSent = false;
+      lightShowLastDiagMillis = 0;
+      lightShowHeadlightMode = 0;
+      lightShowParkingLightsOn = false;
+      lightShowIndicatorMode = 0;
+      lightShowWipersOn = false;
+    }
+  }
+  else if (id == ID_BCM_RES)
+  {
+    // Positive response to StartDiagnosticSession: 50 C0.
+    if (data[1] == 0x50 && data[2] == 0xC0)
+    {
+      lightShowDiagActive = true;
+      lightShowDiagStartSent = false;
+      lightShowLastDiagMillis = millis();
+    }
+  }
+}
+
 void VehicleNissanLeaf::lightShowEnd()
 {
   if (!mainBus || !lightShowDiagActive) return;
@@ -776,6 +835,7 @@ void VehicleNissanLeaf::lightShowEnd()
   uint8_t diagEndReq[8] = {0x02, 0x10, 0x81};
   mainBus->sendFrame(ID_BCM_REQ, diagEndReq, sizeof(diagEndReq));
   lightShowDiagActive = false;
+  lightShowDiagStartSent = false;
   lightShowLastDiagMillis = 0;
 }
 

@@ -17,6 +17,7 @@ class VehicleNissanLeaf: public Vehicle
 
     bool supportsLightShow() override { return true; }
     void lightShowUpdate(uint8_t outputs) override;
+    void lightShowProcessFrame(uint32_t id, uint8_t *data) override;
     void lightShowEnd() override;
 
     CanBus *mainBus;
@@ -118,9 +119,13 @@ class VehicleNissanLeaf: public Vehicle
     uint32_t lastLockMillis = 0;
 
     bool lightShowDiagActive = false;
+    bool lightShowDiagStartSent = false;
     uint32_t lightShowLastDiagMillis = 0;
-    bool lightShowHeadlightsOn = false;
+    bool lightShowCarOn = false;
+    bool lightShowIgnitionSeen = false;
+    uint8_t lightShowHeadlightMode = 0;
     bool lightShowParkingLightsOn = false;
+    uint8_t lightShowIndicatorMode = 0;
     bool lightShowWipersOn = false;
     uint32_t lightShowLastWiperMillis = 0;
 };
